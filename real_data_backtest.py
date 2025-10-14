@@ -365,32 +365,47 @@ def run_real_data_backtest():
     signals_generated = 0
     total_events = len(combined_df)
 
-    # Bucle principal optimizado para datos reales
+    # Bucle principal optimizado para máximo rendimiento
     print("\n⚙️ Procesando datos históricos reales...")
 
-    for i, event in tqdm(enumerate(combined_df.itertuples(index=False)), total=total_events):
-        timestamp = event.Timestamp
+    # Convertir DataFrame a lista para mayor velocidad
+    events_list = combined_df.to_dict('records')
 
-        # Procesar evento real
-        if event.type == 'TICK':
-            processor.process_tick_data(timestamp, event.Price, event.Volume, event.AskPrice, event.BidPrice)
-            current_price = event.Price
+    # Variables para control de procesamiento
+    signal_check_interval = 100  # Verificar señales cada 100 ticks para mayor velocidad
+    tick_count = 0
+    last_checkpoint = time.time()
+    events_since_checkpoint = 0
+
+    for event in events_list:
+        timestamp = event['Timestamp']
+        tick_count += 1
+        events_since_checkpoint += 1
+
+        # Procesamiento ultra rápido de eventos
+        if event['type'] == 'TICK':
+            # Procesamiento batch de ticks
+            processor.process_tick_data(timestamp, event['Price'], event['Volume'], event['AskPrice'], event['BidPrice'])
+            current_price = event['Price']
         else:
-            processor.process_depth_data(timestamp, event.Side, event.Operation, event.Position, event.Price, event.Volume)
+            # Procesar depth events (menos críticos)
+            processor.process_depth_data(timestamp, event['Side'], event['Operation'], event['Position'], event['Price'], event['Volume'])
 
-        # Procesar broker con datos reales
+        # Procesar broker
         broker.process_real_tick(current_price, timestamp)
 
-        # Generar señales solo si no hay posición
-        if not broker.position and event.type == 'TICK':
-            # Procesar niveles para datos reales
-            for level in target_levels:
-                if abs(current_price - level) < (2 * config.TICK_SIZE):
-                    # Calcular métricas reales
+        # Generar señales solo si no hay posición y en intervalos optimizados
+        if not broker.position and event['type'] == 'TICK' and tick_count % signal_check_interval == 0:
+            # Verificación vectorizada de niveles
+            price_distances = np.abs(np.array(target_levels) - current_price)
+            nearby_levels = np.array(target_levels)[price_distances < (2 * config.TICK_SIZE)]
+
+            if len(nearby_levels) > 0:
+                # Procesar solo los niveles cercanos
+                for level in nearby_levels:
                     metrics = processor.calculate_real_metrics(level)
 
                     if metrics:
-                        # Generar señal basada en datos reales
                         context = 'RESISTANCE' if current_price < level else 'SUPPORT'
                         signal = logic.check_for_signal(
                             metrics, context, processor.current_market_state['order_book'],
@@ -401,6 +416,17 @@ def run_real_data_backtest():
                             if broker.process_real_position(signal, timestamp):
                                 signals_generated += 1
                                 break
+
+        # Mostrar progreso de rendimiento cada 50000 eventos
+        if events_since_checkpoint >= 50000:
+            current_time = time.time()
+            elapsed = current_time - last_checkpoint
+            current_speed = events_since_checkpoint / elapsed if elapsed > 0 else float('inf')
+
+            print(f"📊 Procesados: {tick_count:,} | Velocidad: {current_speed:.0f} it/s | Trades: {len(broker.closed_trades)}")
+
+            last_checkpoint = current_time
+            events_since_checkpoint = 0
 
     # Resultados finales
     total_duration = time.time() - start_time
