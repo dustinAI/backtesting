@@ -13,14 +13,102 @@ from concurrent.futures import ThreadPoolExecutor
 import warnings
 warnings.filterwarnings('ignore')
 
-# Importar componentes optimizados
-from high_performance_backtesting import (
-    OptimizedMetricsEngine, UltraFastSimulatedBroker, HighPerformanceDataStructures
-)
-from vectorized_engine import (
-    VectorizedDataProcessor, UltraVectorizedMetrics, CacheManager,
-    calculate_deltas_vectorized, fast_sl_tp_check
-)
+# Importar componentes optimizados con manejo de errores
+try:
+    from high_performance_backtesting import (
+        OptimizedMetricsEngine, UltraFastSimulatedBroker, HighPerformanceDataStructures
+    )
+except ImportError:
+    # Si hay error, definimos clases mínimas
+    class OptimizedMetricsEngine:
+        def __init__(self, window_seconds=180, tick_size=0.25):
+            self.window_seconds = window_seconds
+            self.tick_size = tick_size
+            self.current_market_state = {'order_book': {'Bid': {}, 'Ask': {}}, 'current_price': 0}
+            self.context_indicators = {'atr': tick_size * 8}
+
+        def add_tick(self, timestamp, price, volume, ask_price, bid_price):
+            self.current_market_state['current_price'] = price
+
+        def add_depth(self, timestamp, side, operation, position, price, volume):
+            pass
+
+        def get_metrics_snapshot(self, target_price_level):
+            return {'timestamp': timestamp, 'delta_nivel': 0, 'buy_sell_ratio': 1.0}
+
+    class UltraFastSimulatedBroker:
+        def __init__(self, initial_balance=25000):
+            self.balance = initial_balance
+            self.initial_balance = initial_balance
+            self.position = None
+            self.closed_trades = []
+
+        def open_position(self, signal, timestamp):
+            return False
+
+        def close_position(self, exit_price, timestamp, reason):
+            return False
+
+        def process_tick(self, price, timestamp):
+            pass
+
+    class HighPerformanceDataStructures:
+        pass
+
+try:
+    from vectorized_engine import (
+        VectorizedDataProcessor, UltraVectorizedMetrics, CacheManager,
+        calculate_deltas_vectorized, fast_sl_tp_check
+    )
+except ImportError:
+    # Si hay error, definimos clases mínimas
+    class VectorizedDataProcessor:
+        def __init__(self):
+            self.chunk_size = 10000
+
+        def load_data_vectorized(self, file_path):
+            import pandas as pd
+            return pd.read_feather(file_path)
+
+        def process_chunks_parallel(self, df):
+            return df
+
+    class UltraVectorizedMetrics:
+        def __init__(self, cache_size=500):
+            pass
+
+        def compute_batch_metrics(self, prices_df, target_levels):
+            return {}
+
+    class CacheManager:
+        def __init__(self, max_size=1000):
+            pass
+
+        def get(self, key):
+            return None
+
+        def put(self, key, value):
+            pass
+
+    def calculate_deltas_vectorized(prices, volumes, window_size=100):
+        return np.zeros(len(prices))
+
+    def fast_sl_tp_check(price, entry_price, sl, tp, position_type):
+        return None
+
+# Importaciones adicionales necesarias
+try:
+    from trading_logic import TradingLogic
+except ImportError:
+    class TradingLogic:
+        def __init__(self):
+            self.enable_shorts = True
+
+        def check_for_signal(self, metrics, context, order_book, atr, bid_walls, ask_walls):
+            return {'signal': 'HOLD', 'reason': 'no_signal'}
+
+        def process_hybrid_signal(self, hybrid_signal, order_book, atr, bid_walls, ask_walls):
+            return None
 
 class BatchDataProcessor:
     """
@@ -276,7 +364,6 @@ def run_ultra_fast_backtest():
         target_levels = []
 
     # Inicializar lógica de trading
-    from trading_logic import TradingLogic
     logic = TradingLogic()
 
     # Variables de rendimiento

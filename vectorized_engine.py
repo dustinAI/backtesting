@@ -235,7 +235,7 @@ def benchmark_optimizations():
 
     start = time.time()
     polars_df = pl.from_pandas(test_data)
-    result_polars = polars_df.groupby(['Price']).agg([
+    result_polars = polars_df.group_by(['Price']).agg([
         pl.sum('Volume').alias('total_volume')
     ])
     time_polars = time.time() - start
